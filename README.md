@@ -1,19 +1,36 @@
-# Blasto PHP SDK
+# Blasto for PHP
 
-This repository is a read-only, auto-synced mirror of `packages/php` in [blastoinc/sdks](https://github.com/blastoinc/sdks). Composer and Packagist install the `blasto/sdk` package from here.
+`blasto/sdk` supports PHP 8.1 and newer. Its only Composer requirement is PHP. The HTTP transport selects cURL when available and otherwise uses PHP streams. Framework classes load only when used.
 
-Do not edit files in this repository. Every push to `blastoinc/sdks` overwrites its contents.
+## Install and configure
 
-Please open issues and pull requests in [blastoinc/sdks](https://github.com/blastoinc/sdks/issues). To report an SDK bug or request a feature, use the public tracker at [github.com/blastoinc/bugs](https://github.com/blastoinc/bugs).
+1. Run `composer require blasto/sdk` in your project. For a local checkout, first run `composer config repositories.blasto path /absolute/path/to/packages/php` and use `composer require "blasto/sdk:@dev"`.
+2. Supply `BLASTO_CORE_URL` and `BLASTO_INTAKE_KEY` to PHP through your deployment environment. Use the tenant's HTTPS Blasto Core Intake Gateway URL and intake-only key. No model credentials are needed. Make sure the web process receives the same environment as the CLI.
+3. Create a client and enqueue a synthetic report.
 
-## Install
+```php
+<?php
+require __DIR__ . '/vendor/autoload.php';
 
-```sh
-composer require blasto/sdk
+use Blasto\BlastoClient;
+use Blasto\Config;
+
+$client = new BlastoClient(Config::fromEnv());
+$client->reportBug('Checkout failed', ['step' => 'payment']);
 ```
 
-Setup instructions are in the [PHP package in blastoinc/sdks](https://github.com/blastoinc/sdks/tree/main/packages/php).
+## Walkthroughs
 
-## License
+- [Plain PHP](docs/plain-php.md) covers exceptions, features, redaction and long-running workers.
+- [Laravel](docs/laravel.md) covers the service provider, configuration, reporting hook and middleware.
+- [Symfony](docs/symfony.md) covers the bundle, container and kernel exception subscriber.
+- [CodeIgniter](docs/codeigniter.md) covers the CI3 library and CI4 event registration.
+- [WordPress](docs/wordpress.md) covers the must-use plugin, REST, AJAX and fatal errors.
 
-MIT. See [LICENSE](LICENSE).
+## Operational defaults
+
+`reportBug`, `submitFeatureRequest` and `captureException` return a boolean indicating queue admission. A shutdown handler calls `flush()` unless disabled. This is deferred synchronous I/O in PHP. It can add time at shutdown. For a latency-sensitive request, finish the response before flushing where the server supports it.
+
+The default queue holds 100 pending events, evicts the oldest and accepts up to 60 per minute per client. Identical sanitized titles on one route are suppressed for five seconds. Pending events stay in process memory. The 1500 ms timeout is shared across the drain. Streams require `allow_url_fopen` and HTTPS support. Failed deliveries are discarded.
+
+Run `php tests/run.php` in this directory. Run `php -n tests/run.php` to exercise the stream path on a build with cURL as a shared extension.
